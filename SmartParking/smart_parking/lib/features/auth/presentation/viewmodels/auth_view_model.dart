@@ -86,8 +86,20 @@ class AuthViewModel extends ChangeNotifier {
     return true; // not_found hoặc unverified
   }
 
-  Future<bool> sendOtp({required String email, required bool isSignup}) {
-    return _execute(() => sendEmailOtpUseCase(email: email, isSignup: isSignup));
+  Future<bool> sendOtp({
+    required String email,
+    required bool isSignup,
+    String? fullName,
+    String? phone,
+  }) {
+    return _execute(
+      () => sendEmailOtpUseCase(
+        email: email,
+        isSignup: isSignup,
+        fullName: fullName,
+        phone: phone,
+      ),
+    );
   }
 
   Future<bool> verifyOtp({required String email, required String token}) {

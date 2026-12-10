@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 abstract class AuthRemoteDataSource {
   Future<void> sendEmailOtp({
     required String email,
     required bool isSignup,
+    String? fullName,
+    String? phone,
   });
 
   Future<void> verifyEmailOtp({
@@ -29,11 +30,22 @@ class AuthRemoteDataSourceImpl
   Future<void> sendEmailOtp({
     required String email,
     required bool isSignup,
+    String? fullName,
+    String? phone,
   }) async {
-    debugPrint('AUTH DEBUG: isSignup = $isSignup');
+    Map<String, dynamic>? data;
+    if (isSignup) {
+      if (fullName == null || phone == null) {
+        throw ArgumentError('Họ tên và số điện thoại là bắt buộc khi đăng ký.');
+      }
+
+      data = {'full_name': fullName.trim(), 'phone': phone.trim()};
+    }
+
     await supabase.auth.signInWithOtp(
       email: email.trim(),
       shouldCreateUser: isSignup,
+      data: data,
     );
   }
 

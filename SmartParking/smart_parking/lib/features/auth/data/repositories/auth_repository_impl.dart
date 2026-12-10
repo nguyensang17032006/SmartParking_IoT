@@ -10,10 +10,14 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<void> sendEmailOtp({
     required String email,
     required bool isSignup,
+    String? fullName,
+    String? phone,
   }) {
     return dataSource.sendEmailOtp(
       email: email,
       isSignup: isSignup,
+      fullName: fullName,
+      phone: phone,
     );
   }
 

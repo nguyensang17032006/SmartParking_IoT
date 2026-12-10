@@ -8,10 +8,14 @@ class SendEmailOtp {
   Future<void> call({
     required String email,
     required bool isSignup,
+    String? fullName,
+    String? phone,
   }) {
     return repository.sendEmailOtp(
       email: email,
       isSignup: isSignup,
+      fullName: fullName,
+      phone: phone,
     );
   }
 }

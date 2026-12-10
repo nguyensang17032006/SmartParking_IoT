@@ -114,6 +114,8 @@ class _SignUpPageState extends State<SignUpPage> {
     final success = await viewModel.sendOtp(
       email: email,
       isSignup: true,
+      fullName: name,
+      phone: phone,
     );
 
     if (!mounted) return;
@@ -135,22 +137,9 @@ class _SignUpPageState extends State<SignUpPage> {
           destination: email,
           flow: OtpFlow.signup,
 
-          // VERIFY OTP + SAVE PROFILE
+          // Verify OTP; the database trigger syncs auth.users to public.profiles.
           onVerify: (code) async {
-            final verified = await viewModel.verifyOtp(
-              email: email,
-              token: code,
-            );
-
-            if (!verified) return false;
-
-            final saved = await viewModel.saveProfile(
-              fullName: name,
-              phone: phone,
-              email: email,
-            );
-
-            return saved;
+            return viewModel.verifyOtp(email: email, token: code);
           },
 
           // RESEND OTP
@@ -158,6 +147,8 @@ class _SignUpPageState extends State<SignUpPage> {
             return viewModel.sendOtp(
               email: email,
               isSignup: true,
+              fullName: name,
+              phone: phone,
             );
           },
 

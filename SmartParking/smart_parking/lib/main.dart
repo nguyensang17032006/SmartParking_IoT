@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:smart_parking/core/routes/app_router.dart';
 import 'package:smart_parking/core/routes/app_routes.dart';
-import 'package:smart_parking/main_layout.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> main() async {
@@ -10,13 +9,6 @@ Future<void> main() async {
 
   // Load environment variables
   await dotenv.load(fileName: '.env');
-
-  debugPrint('Supabase URL loaded: ${dotenv.env['SUPABASE_URL'] != null}');
-
-  debugPrint(
-    'Supabase key loaded: '
-    '${dotenv.env['SUPABASE_PUBLISHABLE_KEY'] != null}',
-  );
 
   // Initialize Supabase
   await Supabase.initialize(
@@ -34,9 +26,10 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: const MainLayout(),
-      // initialRoute: AppRoutes.login,
-      // onGenerateRoute: AppRouter.onGenerateRoute,
+      initialRoute: Supabase.instance.client.auth.currentSession == null
+          ? AppRoutes.login
+          : AppRoutes.mainLayout,
+      onGenerateRoute: AppRouter.onGenerateRoute,
     );
   }
 }

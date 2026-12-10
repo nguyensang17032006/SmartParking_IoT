@@ -1,40 +1,81 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:smart_parking/core/theme/app_colors.dart';
 import 'package:smart_parking/features/face_recognition/data/datasources/face_detection_datasource.dart';
+import 'package:smart_parking/features/face_recognition/data/datasources/face_image_storage_datasource.dart';
+import 'package:smart_parking/features/face_recognition/data/datasources/face_registration_remote_datasource.dart';
+import 'package:smart_parking/features/face_recognition/data/repositories/face_registration_repository_impl.dart';
 import 'package:smart_parking/features/face_recognition/data/repositories/face_validation_repository_impl.dart';
+import 'package:smart_parking/features/face_recognition/domain/usecases/register_face_image.dart';
 import 'package:smart_parking/features/face_recognition/domain/usecases/validate_face_image.dart';
 import 'package:smart_parking/features/face_recognition/presentations/bloc/face_capture_bloc.dart';
 import 'package:smart_parking/features/face_recognition/presentations/pages/face_camera_capture_page.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class FaceRegisterofilePage extends StatelessWidget {
   const FaceRegisterofilePage({super.key});
 
   Future<void> _openFaceCamera(BuildContext context) async {
-    // 1. Khởi tạo Data Source
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng đăng nhập trước.')),
+      );
+      return;
+    }
+    final metadataName = session.user.userMetadata?['full_name']
+        ?.toString()
+        .trim();
+    final fullName = metadataName == null || metadataName.isEmpty
+        ? session.user.email ?? session.user.id
+        : metadataName;
+
+    final backendBaseUrl = dotenv.env['BACKEND_BASE_URL']?.trim();
+    if (backendBaseUrl == null || backendBaseUrl.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa cấu hình URL backend.')),
+      );
+      return;
+    }
+
     final dataSource = FaceDetectionDataSource();
-
-    // 2. Khởi tạo Repository
     final repository = FaceValidationRepositoryImpl(dataSource: dataSource);
-
-    // 3. Khởi tạo Use Case
     final validateFaceImage = ValidateFaceImage(repository);
+    final remoteDataSource = FaceRegistrationRemoteDataSource(
+      baseUrl: backendBaseUrl,
+    );
+    final storageDataSource = FaceImageStorageDataSource(
+      Supabase.instance.client,
+    );
+    final registrationRepository = FaceRegistrationRepositoryImpl(
+      remoteDataSource: remoteDataSource,
+      storageDataSource: storageDataSource,
+    );
+    final registerFaceImage = RegisterFaceImage(registrationRepository);
 
     try {
-      // 4. Mở màn hình camera và cung cấp BLoC
-      await Navigator.push(
+      final registered = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => BlocProvider(
-            create: (_) =>
-                FaceCaptureBloc(validateFaceImage: validateFaceImage),
-            child: const FaceCameraCapturePage(),
+            create: (_) => FaceCaptureBloc(
+              validateFaceImage: validateFaceImage,
+              registerFaceImage: registerFaceImage,
+            ),
+            child: FaceCameraCapturePage(
+              userId: session.user.id,
+              fullName: fullName,
+            ),
           ),
         ),
       );
+      if (registered == true && context.mounted) {
+        Navigator.of(context).pop(true);
+      }
     } finally {
-      // 5. Giải phóng tài nguyên ML Kit khi đóng màn hình
       await dataSource.dispose();
+      remoteDataSource.dispose();
     }
   }
 
@@ -134,7 +175,7 @@ class FaceRegisterofilePage extends StatelessWidget {
               Expanded(
                 child: ListView.separated(
                   itemCount: _conditions.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final item = _conditions[index];
                     return Container(

@@ -34,6 +34,25 @@ class FaceCaptureSuccess extends FaceCaptureState {
   List<Object?> get props => [imageFile.path, result.isValid, result.message];
 }
 
+class FaceCaptureRegistering extends FaceCaptureState {
+  final File imageFile;
+
+  const FaceCaptureRegistering(this.imageFile);
+
+  @override
+  List<Object?> get props => [imageFile.path];
+}
+
+class FaceCaptureRegistered extends FaceCaptureState {
+  final File imageFile;
+  final String message;
+
+  const FaceCaptureRegistered({required this.imageFile, required this.message});
+
+  @override
+  List<Object?> get props => [imageFile.path, message];
+}
+
 class FaceCaptureFailure extends FaceCaptureState {
   final String message;
 
