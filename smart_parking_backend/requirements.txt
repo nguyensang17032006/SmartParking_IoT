@@ -1,4 +1,12 @@
 fastapi
-uvicorn
-supabase
-python-dotenv
+uvicorn[standard]
+python-multipart
+pydantic-settings
+numpy
+Pillow
+deepface
+tf-keras
+chromadb
+torch
+torchvision
+transformers
