@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -13,6 +13,8 @@ import {
   Layers,
   MapPin,
   TrendingUp,
+  Camera,
+  X,
 } from "lucide-react";
 
 import { supabase } from "../lib/supabaseClient";
@@ -43,6 +45,154 @@ export default function Home() {
   const [activePath, setActivePath] = useState([]);
   const [routeSummary, setRouteSummary] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
+
+  const [isFaceCameraOpen, setIsFaceCameraOpen] = useState(false);
+  const [faceCameraError, setFaceCameraError] = useState("");
+  const [isFaceCameraReady, setIsFaceCameraReady] = useState(false);
+  const [isFaceRecognizing, setIsFaceRecognizing] = useState(false);
+  const [faceRecognitionResult, setFaceRecognitionResult] = useState(null);
+  const videoRef = useRef(null);
+  const cameraStreamRef = useRef(null);
+
+  useEffect(() => {
+    if (!isFaceCameraOpen) return undefined;
+
+    let active = true;
+
+    async function startCamera() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setFaceCameraError(
+          "Trình duyệt không hỗ trợ camera. Hãy dùng HTTPS hoặc localhost."
+        );
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "user" } },
+          audio: false,
+        });
+
+        if (!active) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        cameraStreamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+        setIsFaceCameraReady(true);
+      } catch (error) {
+        if (!active) return;
+        setFaceCameraError(
+          error.name === "NotAllowedError"
+            ? "Chưa được cấp quyền camera. Hãy cho phép camera trong trình duyệt."
+            : `Không thể mở camera: ${error.message}`
+        );
+      }
+    }
+
+    startCamera();
+    return () => {
+      active = false;
+      cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    };
+  }, [isFaceCameraOpen]);
+
+  function openFaceCamera() {
+    setFaceCameraError("");
+    setFaceRecognitionResult(null);
+    setIsFaceCameraReady(false);
+    setIsFaceCameraOpen(true);
+  }
+
+  function closeFaceCamera() {
+    setIsFaceCameraOpen(false);
+    setFaceRecognitionResult(null);
+    setFaceCameraError("");
+    setIsFaceCameraReady(false);
+  }
+
+  async function recognizeFaceFromCamera() {
+    const backendBaseUrl = import.meta.env.VITE_BACKEND_BASE_URL
+      ?.trim()
+      .replace(/\/+$/, "");
+
+    if (!backendBaseUrl) {
+      toast.error("Thiếu VITE_BACKEND_BASE_URL trong file .env của admin.");
+      return;
+    }
+
+    const video = videoRef.current;
+    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      toast.error("Camera chưa sẵn sàng. Vui lòng đợi rồi thử lại.");
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      toast.error("Không thể chụp ảnh từ camera.");
+      return;
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const imageBlob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.9)
+    );
+    if (!imageBlob) {
+      toast.error("Không thể tạo ảnh để nhận diện.");
+      return;
+    }
+
+    const imageUrl = canvas.toDataURL("image/jpeg", 0.9);
+    const formData = new FormData();
+    formData.append("file", imageBlob, "admin-camera.jpg");
+
+    setIsFaceRecognizing(true);
+    setFaceRecognitionResult(null);
+
+    try {
+      const response = await fetch(
+        `${backendBaseUrl}/api/face/recognize`,
+        { method: "POST", body: formData }
+      );
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("Backend trả về dữ liệu không hợp lệ.");
+      }
+
+      if (!response.ok) {
+        const detail =
+          typeof result.detail === "string"
+            ? result.detail
+            : `Backend trả về lỗi ${response.status}.`;
+        throw new Error(detail);
+      }
+
+      setFaceRecognitionResult({
+        ...result,
+        imageUrl,
+      });
+
+      if (result.matched) {
+        toast.success(`Đã nhận diện: ${result.full_name || "người dùng"}`);
+      } else {
+        toast.error("Không nhận diện được người dùng.");
+      }
+    } catch (error) {
+      toast.error(`Không thể nhận diện khuôn mặt: ${error.message}`);
+    } finally {
+      setIsFaceRecognizing(false);
+    }
+  }
 
   // ==========================================
   // TẢI DANH SÁCH CƠ SỞ (Mặc định chọn Cơ sở đầu tiên)
@@ -430,6 +580,15 @@ export default function Home() {
               )}
             </select>
           </label>
+
+          <button
+            type="button"
+            className="btn-face-camera"
+            onClick={openFaceCamera}
+          >
+            <Camera size={16} />
+            Mở camera nhận diện
+          </button>
         </div>
       </div>
 
@@ -673,6 +832,116 @@ export default function Home() {
             />
           )}
         </>
+      )}
+
+      {isFaceCameraOpen && (
+        <div
+          className="face-camera-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeFaceCamera();
+          }}
+        >
+          <section
+            className="face-camera-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="face-camera-title"
+          >
+            <header className="face-camera-header">
+              <div>
+                <h2 id="face-camera-title">Nhận diện khuôn mặt</h2>
+                <p>Đưa khuôn mặt vào giữa khung hình rồi bấm nhận diện.</p>
+              </div>
+              <button
+                type="button"
+                className="face-camera-close"
+                onClick={closeFaceCamera}
+                aria-label="Đóng camera"
+              >
+                <X size={20} />
+              </button>
+            </header>
+
+            {faceRecognitionResult ? (
+              <div className="face-recognition-result">
+                <img
+                  src={faceRecognitionResult.imageUrl}
+                  alt="Ảnh vừa được nhận diện"
+                />
+                <div
+                  className={
+                    faceRecognitionResult.matched
+                      ? "face-recognition-result-text is-matched"
+                      : "face-recognition-result-text is-unmatched"
+                  }
+                >
+                  <span>
+                    {faceRecognitionResult.matched
+                      ? "Đã nhận diện"
+                      : "Không nhận diện được"}
+                  </span>
+                  <h3>
+                    {faceRecognitionResult.matched
+                      ? faceRecognitionResult.full_name || "Người dùng"
+                      : "Vui lòng thử lại"}
+                  </h3>
+                  {faceRecognitionResult.reason && (
+                    <p>{faceRecognitionResult.reason}</p>
+                  )}
+                  {Number.isFinite(faceRecognitionResult.similarity) && (
+                    <small>
+                      Điểm tương đồng:{" "}
+                      {(faceRecognitionResult.similarity * 100).toFixed(1)}%
+                    </small>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="face-camera-preview">
+                {faceCameraError ? (
+                  <div className="face-camera-message">{faceCameraError}</div>
+                ) : (
+                  <>
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      muted
+                      playsInline
+                      aria-label="Camera nhận diện khuôn mặt"
+                    />
+                    {!isFaceCameraReady && (
+                      <div className="face-camera-message">
+                        Đang mở camera...
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            <footer className="face-camera-actions">
+              {faceRecognitionResult && (
+                <button
+                  type="button"
+                  className="face-camera-secondary-button"
+                  onClick={() => setFaceRecognitionResult(null)}
+                >
+                  Quét lại
+                </button>
+              )}
+              {!faceRecognitionResult && (
+                <button
+                  type="button"
+                  className="face-camera-primary-button"
+                  onClick={recognizeFaceFromCamera}
+                  disabled={!isFaceCameraReady || isFaceRecognizing}
+                >
+                  {isFaceRecognizing ? "Đang nhận diện..." : "Nhận diện"}
+                </button>
+              )}
+            </footer>
+          </section>
+        </div>
       )}
     </div>
   );

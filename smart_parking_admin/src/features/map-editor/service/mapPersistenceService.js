@@ -144,7 +144,7 @@ export async function loadMapFromDatabase(lotId) {
           activeZones.find((z) => z.id === el.zone_id) || activeZones[0];
 
         objects.push({
-          id: el.id,
+          id: el.id, 
           type: el.element_type === "gate" ? "gate_in" : el.element_type,
           label: el.label || "",
           x: el.grid_x,

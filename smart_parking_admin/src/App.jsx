@@ -15,6 +15,7 @@ import Home from "./pages/Home.jsx";
 import Campuses from "./pages/Campuses.jsx";
 import ParkingLots from "./pages/ParkingLots.jsx";
 import MapEditor from "./pages/MapEditor.jsx";
+import IoT from "./pages/IoT.jsx";
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
               <Route index element={<Home />} />
               <Route path="campuses" element={<Campuses />} />
               <Route path="parking-lots" element={<ParkingLots />} />
+              <Route path="iot" element={<IoT />} />
               <Route path="map-editor" element={<MapEditor />} />
             </Route>
           </Route>

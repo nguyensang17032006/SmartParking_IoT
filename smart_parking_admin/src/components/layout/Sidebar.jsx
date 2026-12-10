@@ -24,6 +24,11 @@ const menuItems = [
         icon: Warehouse,
     },
     {
+        title: "Quản lý thiết bị IoT",
+        path: "/iot",
+        icon: PencilRuler,
+    },
+    {
         title: "Thiết kế bản đồ",
         path: "/map-editor",
         icon: PencilRuler,
